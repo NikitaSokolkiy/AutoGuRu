@@ -1,0 +1,8 @@
+{
+  "trained_at": "2025-11-13T11:05:53.281056",
+  "total_records": 87,
+  "unique_classes": 30,
+  "accuracy": 0.4444444444444444,
+  "train_size": 69,
+  "test_size": 18
+}

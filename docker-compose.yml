@@ -1,0 +1,128 @@
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:14-alpine
+    container_name: autoguru_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: autoguru
+      POSTGRES_USER: autoguru_user
+      POSTGRES_PASSWORD: autoguru_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - autoguru_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autoguru_user -d autoguru"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Python AI Service
+  ai_service:
+    build:
+      context: ./ai_service
+      dockerfile: Dockerfile
+    container_name: autoguru_ai
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ai_service:/app
+      - ai_models:/app/saved_models
+    environment:
+      PORT: 8000
+    networks:
+      - autoguru_net
+    command: uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: autoguru_redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"  # Изменен внешний порт на 6380, внутренний остается 6379
+    volumes:
+      - redis_data:/data
+    networks:
+      - autoguru_net
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Node.js Backend Server
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: autoguru_server
+    restart: unless-stopped
+    ports:
+      - "4000:4000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgres://autoguru_user:autoguru_pass@db:5432/autoguru
+      AI_SERVICE_URL: http://ai_service:8000
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - ./server:/usr/src/app
+      - /usr/src/app/node_modules
+      - ./server/uploads:/usr/src/app/uploads
+      - ./db:/usr/src/app/db
+      - ./db:/usr/src/db
+      - ./db/seed:/usr/src/app/db/seed
+      - ./scripts:/usr/src/app/scripts
+      - ./db/scripts:/usr/src/app/db/scripts
+    networks:
+      - autoguru_net
+    command: npm run dev
+    depends_on:
+      db:
+        condition: service_healthy
+      ai_service:
+        condition: service_started
+
+  # React Frontend Client
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: autoguru_client
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./client:/usr/src/client
+      - /usr/src/client/node_modules
+    environment:
+      VITE_API_URL: http://localhost:4000/api
+      VITE_HOST: 0.0.0.0
+    networks:
+      - autoguru_net
+    command: npm run dev -- --host 0.0.0.0
+    depends_on:
+      - server
+
+volumes:
+  pg_data:
+  redis_data:
+    driver: local
+  ai_models:
+    driver: local
+
+networks:
+  autoguru_net:
+    driver: bridge

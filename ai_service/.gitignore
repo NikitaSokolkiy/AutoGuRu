@@ -1,0 +1,37 @@
+# Results directory - не коммитим результаты оценки
+results/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Virtual environment
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Model files (большие файлы)
+model/*.pkl
+model/*.pth
+model/*.h5
+
+# Data files (могут быть большими)
+data/*.csv
+data/*.json
+!data/training_data.csv.example
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

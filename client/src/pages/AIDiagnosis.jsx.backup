@@ -1,0 +1,385 @@
+import { useState } from 'react';
+import { analyzeSymptoms } from '../api/ai.js';
+import { Button, Card, Input, Textarea, Select, Alert } from '../components/ui/index.js';
+import { SparklesIcon, LightBulbIcon, CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
+import toast from 'react-hot-toast';
+
+export default function AIDiagnosis() {
+  const [formData, setFormData] = useState({
+    symptoms: '',
+    brand: '',
+    model: '',
+    year: '',
+    node: '',
+  });
+
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const nodes = [
+    { value: '', label: 'Не указан' },
+    { value: 'engine', label: 'Двигатель' },
+    { value: 'transmission', label: 'Трансмиссия' },
+    { value: 'suspension', label: 'Подвеска' },
+    { value: 'brakes', label: 'Тормоза' },
+    { value: 'electrical', label: 'Электрика' },
+    { value: 'cooling', label: 'Охлаждение' },
+    { value: 'fuel', label: 'Топливная система' },
+    { value: 'exhaust', label: 'Выхлопная система' },
+    { value: 'body', label: 'Кузов' },
+    { value: 'other', label: 'Другое' },
+  ];
+
+  const handleChange = (e) => {
+    setFormData({
+      ...formData,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setResult(null);
+    
+    if (!formData.symptoms.trim()) {
+      setError('Пожалуйста, опишите симптомы проблемы');
+      return;
+    }
+
+    if (formData.symptoms.trim().length < 10) {
+      setError('Описание симптомов должно быть не менее 10 символов');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const data = {
+        symptoms: formData.symptoms.trim(),
+        brand: formData.brand || undefined,
+        model: formData.model || undefined,
+        year: formData.year ? Number(formData.year) : undefined,
+        node: formData.node || undefined,
+      };
+
+      const response = await analyzeSymptoms(data);
+      setResult(response);
+      toast.success('Анализ завершен успешно!');
+    } catch (err) {
+      const errorMessage = err.response?.data?.message || 'Ошибка при анализе симптомов';
+      setError(errorMessage);
+      toast.error(errorMessage);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getConfidenceColor = (confidence) => {
+    switch (confidence?.toLowerCase()) {
+      case 'высокая':
+        return 'text-green-600 bg-green-100';
+      case 'средняя':
+        return 'text-yellow-600 bg-yellow-100';
+      case 'низкая':
+        return 'text-orange-600 bg-orange-100';
+      default:
+        return 'text-gray-600 bg-gray-100';
+    }
+  };
+
+  const getSourceLabel = (source) => {
+    const labels = {
+      'rule_engine': 'Экспертные правила',
+      'ml_model': 'ML модель (высокая уверенность)',
+      'ml_model_low_confidence': 'ML модель (низкая уверенность)',
+      'rule_engine_default': 'Экспертные правила (по умолчанию)',
+    };
+    return labels[source] || source;
+  };
+
+  const exampleSymptoms = [
+    {
+      text: 'машина не заводится утром, стартер крутит но не схватывает',
+      node: 'engine',
+      description: 'Проблемы с запуском двигателя'
+    },
+    {
+      text: 'скрип при торможении, металлический звук',
+      node: 'brakes',
+      description: 'Проблемы с тормозами'
+    },
+    {
+      text: 'коробка передач плохо переключается, хруст при переключении',
+      node: 'transmission',
+      description: 'Проблемы с трансмиссией'
+    },
+    {
+      text: 'стук в передней подвеске на ямах и кочках',
+      node: 'suspension',
+      description: 'Проблемы с подвеской'
+    },
+  ];
+
+  const loadExample = (example) => {
+    setFormData({
+      ...formData,
+      symptoms: example.text,
+      node: example.node,
+    });
+    setError('');
+    setResult(null);
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto">
+      {/* Заголовок */}
+      <div className="text-center mb-8">
+        <div className="flex items-center justify-center gap-3 mb-4">
+          <SparklesIcon className="h-10 w-10 text-blue-600" />
+          <h1 className="text-4xl font-bold text-gray-900">ИИ Диагностика</h1>
+        </div>
+        <p className="text-lg text-gray-600">
+          Опишите симптомы проблемы с вашим автомобилем, и наш ИИ поможет определить вероятную причину
+        </p>
+      </div>
+
+      {error && (
+        <Alert type="error" title="Ошибка" onClose={() => setError('')} className="mb-6">
+          {error}
+        </Alert>
+      )}
+
+      <div className="grid md:grid-cols-2 gap-6">
+        {/* Форма */}
+        <Card>
+          <h2 className="text-2xl font-semibold mb-6 flex items-center gap-2">
+            <LightBulbIcon className="h-6 w-6 text-blue-600" />
+            Описание проблемы
+          </h2>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Симптомы */}
+            <Textarea
+              label="Симптомы проблемы *"
+              name="symptoms"
+              rows={6}
+              value={formData.symptoms}
+              onChange={handleChange}
+              placeholder="Например: машина не заводится утром, стартер крутит но не схватывает..."
+              helperText="Подробно опишите симптомы. Минимум 10 символов."
+              required
+            />
+
+            {/* Узел автомобиля */}
+            <Select
+              label="Узел автомобиля"
+              name="node"
+              value={formData.node}
+              onChange={handleChange}
+              options={nodes}
+              helperText="Укажите проблемный узел (необязательно, но улучшит точность)"
+            />
+
+            {/* Марка */}
+            <Input
+              label="Марка автомобиля"
+              name="brand"
+              value={formData.brand}
+              onChange={handleChange}
+              placeholder="Например: Toyota"
+              helperText="Необязательно"
+            />
+
+            {/* Модель */}
+            <Input
+              label="Модель автомобиля"
+              name="model"
+              value={formData.model}
+              onChange={handleChange}
+              placeholder="Например: Camry"
+              helperText="Необязательно"
+            />
+
+            {/* Год */}
+            <Input
+              label="Год выпуска"
+              name="year"
+              type="number"
+              value={formData.year}
+              onChange={handleChange}
+              placeholder="Например: 2015"
+              min="1900"
+              max={new Date().getFullYear() + 1}
+              helperText="Необязательно"
+            />
+
+            {/* Кнопка отправки */}
+            <Button
+              type="submit"
+              variant="primary"
+              loading={loading}
+              fullWidth
+              className="mt-6"
+            >
+              <SparklesIcon className="h-5 w-5 mr-2" />
+              Проанализировать
+            </Button>
+          </form>
+
+          {/* Примеры */}
+          <div className="mt-6 pt-6 border-t">
+            <h3 className="text-sm font-semibold text-gray-700 mb-3">Примеры для тестирования:</h3>
+            <div className="space-y-2">
+              {exampleSymptoms.map((example, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  onClick={() => loadExample(example)}
+                  className="w-full text-left p-2 text-sm bg-gray-50 hover:bg-gray-100 rounded border border-gray-200 transition-colors"
+                >
+                  <div className="font-medium text-gray-800">{example.description}</div>
+                  <div className="text-xs text-gray-600 mt-1 truncate">{example.text}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        {/* Результаты */}
+        <div>
+          {!result && !loading && (
+            <Card className="h-full flex items-center justify-center bg-gray-50">
+              <div className="text-center text-gray-500">
+                <SparklesIcon className="h-16 w-16 mx-auto mb-4 text-gray-400" />
+                <p className="text-lg">Заполните форму и нажмите "Проанализировать"</p>
+                <p className="text-sm mt-2">ИИ поможет определить причину проблемы</p>
+              </div>
+            </Card>
+          )}
+
+          {loading && (
+            <Card className="h-full flex items-center justify-center">
+              <div className="text-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+                <p className="text-gray-600">Анализирую симптомы...</p>
+              </div>
+            </Card>
+          )}
+
+          {result && (
+            <Card>
+              <h2 className="text-2xl font-semibold mb-6 flex items-center gap-2">
+                <CheckCircleIcon className="h-6 w-6 text-green-600" />
+                Результат анализа
+              </h2>
+
+              {/* Предсказание */}
+              <div className="mb-6">
+                <h3 className="text-sm font-semibold text-gray-700 mb-2">Вероятная причина:</h3>
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <p className="text-lg font-semibold text-blue-900">{result.prediction}</p>
+                </div>
+              </div>
+
+              {/* Вероятность и уверенность */}
+              <div className="grid grid-cols-2 gap-4 mb-6">
+                <div className="bg-gray-50 rounded-lg p-4">
+                  <div className="text-sm text-gray-600 mb-1">Вероятность</div>
+                  <div className="text-2xl font-bold text-gray-900">
+                    {Math.round(result.probability * 100)}%
+                  </div>
+                </div>
+                <div className={`rounded-lg p-4 ${getConfidenceColor(result.confidence)}`}>
+                  <div className="text-sm mb-1">Уверенность</div>
+                  <div className="text-xl font-semibold">{result.confidence || 'Не указана'}</div>
+                </div>
+              </div>
+
+              {/* Источник */}
+              <div className="mb-6">
+                <div className="text-sm text-gray-600 mb-1">Источник предсказания:</div>
+                <div className="inline-flex items-center px-3 py-1 rounded-full text-sm bg-gray-100 text-gray-700">
+                  {getSourceLabel(result.source)}
+                </div>
+              </div>
+
+              {/* Рекомендации */}
+              {result.advice && result.advice.length > 0 && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-3">Рекомендации:</h3>
+                  <ul className="space-y-2">
+                    {result.advice.map((advice, index) => (
+                      <li key={index} className="flex items-start gap-2">
+                        <span className="text-blue-600 mt-1">•</span>
+                        <span className="text-gray-700">{advice}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Ключевые слова */}
+              {result.keywords && result.keywords.length > 0 && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-2">Извлеченные ключевые слова:</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {result.keywords.map((keyword, index) => (
+                      <span
+                        key={index}
+                        className="px-2 py-1 bg-yellow-100 text-yellow-800 rounded text-xs"
+                      >
+                        {keyword}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Детали */}
+              <div className="pt-6 border-t">
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-gray-600 hover:text-gray-800 font-medium">
+                    Детальная информация
+                  </summary>
+                  <div className="mt-3 space-y-2 text-xs text-gray-600">
+                    <div>
+                      <span className="font-medium">Источник:</span> {result.source}
+                    </div>
+                    <div>
+                      <span className="font-medium">Вероятность (число):</span> {result.probability?.toFixed(3)}
+                    </div>
+                    <pre className="bg-gray-50 p-3 rounded text-xs overflow-auto">
+                      {JSON.stringify(result, null, 2)}
+                    </pre>
+                  </div>
+                </details>
+              </div>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {/* Информация о системе */}
+      <Card className="mt-6 bg-blue-50 border-blue-200">
+        <div className="flex items-start gap-4">
+          <SparklesIcon className="h-6 w-6 text-blue-600 flex-shrink-0 mt-1" />
+          <div>
+            <h3 className="font-semibold text-blue-900 mb-2">Как работает ИИ диагностика?</h3>
+            <p className="text-sm text-blue-800 mb-2">
+              Система использует <strong>гибридный подход</strong>, сочетающий экспертные правила и машинное обучение:
+            </p>
+            <ul className="text-sm text-blue-800 space-y-1 list-disc list-inside">
+              <li><strong>Rule-Based система</strong> - мгновенный анализ на основе экспертных правил</li>
+              <li><strong>ML модель</strong> - обученная модель Random Forest для более точных предсказаний</li>
+              <li>Система автоматически выбирает лучший результат из двух методов</li>
+            </ul>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+
